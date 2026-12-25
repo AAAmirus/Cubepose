@@ -116,3 +116,15 @@ export type RemovePieceCallback = {
   shape: PieceShape;
   center: Vector3;
 }
+
+
+// GUIDE
+export interface GuideStep {
+  id: string;
+  title: string;
+  controlLabel: string;
+  description: string;
+  note?: string;
+  gifSrc?: string;
+  gifAlt: string;
+}
