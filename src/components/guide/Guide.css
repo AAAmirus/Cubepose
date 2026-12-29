@@ -117,6 +117,7 @@
   flex-direction: column;
   gap: 18px;
   animation: guideSlideIn 0.2s ease-out;
+  overflow: hidden;
 }
 
 .guide-media {
@@ -295,6 +296,91 @@
 
 .guide-btn--primary:hover {
   background: #ffdc85;
+}
+
+.guide-trigger {
+  top: max(18px, env(safe-area-inset-top));
+  right: 18px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.guide-backdrop {
+  height: 100dvh;
+  box-sizing: border-box;
+}
+
+.guide-modal {
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+
+.guide-body {
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .guide-trigger {
+    opacity: 0.65;
+  }
+
+  .guide-trigger:hover {
+    background: #1f1b18;
+    color: #ffd166;
+    transform: none;
+    opacity: 0.65;
+  }
+}
+
+@media (max-width: 640px) {
+  .guide-backdrop {
+    padding: 12px;
+  }
+
+  .guide-modal {
+    max-height: calc(100dvh - 24px);
+    border-radius: 16px;
+  }
+
+  .guide-header {
+    padding: 14px 16px 12px;
+  }
+
+  .guide-title {
+    font-size: 1.45rem;
+  }
+
+  .guide-body {
+    padding: 14px 16px;
+    gap: 14px;
+  }
+
+  .guide-keycap {
+    font-size: 0.85rem;
+    padding: 4px 10px;
+  }
+
+  .guide-description {
+    font-size: 0.94rem;
+    line-height: 1.45;
+  }
+
+  .guide-note {
+    padding: 8px 12px;
+    font-size: 0.84rem;
+  }
+
+  .guide-footer {
+    padding: 12px 16px 14px;
+  }
+
+  .guide-btn {
+    padding: 8px 14px;
+    font-size: 0.95rem;
+    touch-action: manipulation;
+  }
 }
 
 @keyframes guideFadeIn {

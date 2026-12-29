@@ -1,19 +1,59 @@
 import { Html, OrbitControls, OrthographicCamera } from '@react-three/drei';
+import { TOUCH } from 'three';
+import { createPortal } from 'react-dom';
+import { ReactNode, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useCameraFocus } from '../hooks/useCameraFocus';
-import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useDebugCommands } from '../hooks/useDebugCommands';
 import { useLevelSwitcher } from '../hooks/useLevelSwitcher';
 import { Level } from './Level';
 import { GameProvider } from '../context/GameContext';
 import { backgroundEvents } from '../utils/backgroundEvents';
+import { InteractionMode, mobileControls } from '../utils/mobileControls';
+import { VictoryOverlay } from './VictoryOverlay';
+
+function detectMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(pointer: coarse)').matches ||
+    window.innerWidth <= 900
+  );
+}
+
+function ScreenOverlay({ children }: { children: ReactNode }) {
+  if (typeof document === 'undefined') return null;
+  return (
+    <Html style={{ display: 'none' }}>
+      {createPortal(children, document.body)}
+    </Html>
+  );
+}
 
 export function GameScene() {
   const { orbitControlsRef, focusOn } = useCameraFocus();
   const { currentLevel, handleSwitchLevel, switchToNextLevel } = useLevelSwitcher();
   const [isVictory, setVictory] = useState(false);
+  const [isMobile, setIsMobile] = useState(detectMobileViewport);
+  const [mode, setMode] = useState<InteractionMode>(() => mobileControls.getMode());
+
+  const initialZoom = useMemo(() => {
+    if (typeof window === 'undefined') return 50;
+    if (window.innerWidth < 500) return 30;
+    if (window.innerWidth < 900) return 38;
+    return 50;
+  }, []);
 
   useEffect(() => {
     handleSwitchLevel('level1');
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(detectMobileViewport());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    return mobileControls.subscribeMode(setMode);
   }, []);
 
   useEffect(() => {
@@ -23,32 +63,36 @@ export function GameScene() {
           type: 'switch',
           index: 1,
           duration: 1,
-          ease: 'easeInOut'
+          ease: 'easeInOut',
         });
       }, 100);
-      
     } else {
       setTimeout(() => {
         backgroundEvents.emit({
           type: 'switch',
           index: 0,
           duration: 1,
-          ease: 'easeInOut'
+          ease: 'easeInOut',
         });
       }, 1000);
     }
   }, [isVictory]);
 
-  useDebugCommands( useMemo(() => ({
-    lvl: (index: string) => {
-      setVictory(false);
-      handleSwitchLevel(index);
-      console.log(`Switch to ${index}`);
-    },
-    change: (index: boolean) => {
-      setVictory(index);
-    }
-  }), [handleSwitchLevel]));
+  useDebugCommands(
+    useMemo(
+      () => ({
+        lvl: (index: string) => {
+          setVictory(false);
+          handleSwitchLevel(index);
+          console.log(`Switch to ${index}`);
+        },
+        change: (index: boolean) => {
+          setVictory(index);
+        },
+      }),
+      [handleSwitchLevel]
+    )
+  );
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (isVictory && (e.key === 'Enter' || e.key === ' ')) {
@@ -57,14 +101,37 @@ export function GameScene() {
       setVictory(false);
     }
   });
-  
+
   useEffect(() => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const segmentStyle = (isActive: boolean): React.CSSProperties => ({
+    position: 'relative',
+    zIndex: 1,
+    height: '36px',
+    padding: '0 12px',
+    border: 'none',
+    background: 'transparent',
+    color: isActive ? '#523b2c' : 'rgba(255, 243, 224, 0.88)',
+    fontFamily: 'Pixelify Sans, sans-serif',
+    fontSize: '0.95rem',
+    fontWeight: 700,
+    letterSpacing: '0.02em',
+    cursor: 'pointer',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    transition: 'color 0.2s ease',
+    touchAction: 'manipulation',
+    userSelect: 'none',
+    WebkitTapHighlightColor: 'transparent',
+  });
+
   return (
-    <GameProvider 
+    <GameProvider
       orbitControlsRef={orbitControlsRef}
       currentLevel={currentLevel}
       focusOn={focusOn}
@@ -72,101 +139,120 @@ export function GameScene() {
       isVictory={isVictory}
       setVictory={setVictory}
     >
-      <OrbitControls minZoom={50} maxZoom={150} ref={orbitControlsRef} enabled={true} enablePan={false} minPolarAngle={0.5} maxPolarAngle={2.6}/>
-      <OrthographicCamera makeDefault position={[10, 10, 10]} zoom={50}/>
+      <OrbitControls
+        minZoom={isMobile ? 22 : 50}
+        maxZoom={150}
+        ref={orbitControlsRef}
+        enabled={true}
+        enablePan={false}
+        minPolarAngle={0.5}
+        maxPolarAngle={2.6}
+        touches={{
+          ONE: TOUCH.ROTATE,
+          TWO: TOUCH.DOLLY_ROTATE,
+        }}
+      />
+      <OrthographicCamera makeDefault position={[10, 10, 10]} zoom={initialZoom} />
 
-      {currentLevel && <Level key={currentLevel.id} level={currentLevel}/>}
+      {currentLevel && <Level key={currentLevel.id} level={currentLevel} />}
+
+      {isMobile && !isVictory && (
+        <ScreenOverlay>
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            role="group"
+            aria-label="Interaction mode"
+            style={{
+              position: 'fixed',
+              top: 'max(18px, env(safe-area-inset-top))',
+              left: '18px',
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              padding: '4px',
+              borderRadius: '12px',
+              background: 'rgba(54, 41, 32, 0.26)',
+              border: '1px solid rgba(255, 243, 224, 0.2)',
+              userSelect: 'none',
+              zIndex: 40,
+            }}
+          >
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                top: '4px',
+                left: '4px',
+                width: 'calc(50% - 4px)',
+                height: '36px',
+                borderRadius: '9px',
+                background: 'rgba(255, 243, 224, 0.88)',
+                transform: mode === 'rotate' ? 'translateX(100%)' : 'translateX(0%)',
+                transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
+                pointerEvents: 'none',
+              }}
+            />
+
+            <button
+              type="button"
+              aria-pressed={mode === 'move'}
+              onClick={() => mobileControls.setMode('move')}
+              style={segmentStyle(mode === 'move')}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 9l-3 3 3 3" />
+                <path d="M9 5l3-3 3 3" />
+                <path d="M15 19l-3 3-3-3" />
+                <path d="M19 9l3 3-3 3" />
+                <path d="M2 12h20" />
+                <path d="M12 2v20" />
+              </svg>
+              Move
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={mode === 'rotate'}
+              onClick={() => mobileControls.setMode('rotate')}
+              style={segmentStyle(mode === 'rotate')}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <path d="M21 3v6h-6" />
+              </svg>
+              Rotate
+            </button>
+          </div>
+        </ScreenOverlay>
+      )}
 
       {isVictory && (
-        <Html fullscreen calculatePosition={(_el, _camera, size) => [size.width / 2, size.height / 2]}>
-          <div 
-            style={{ 
-              position: 'fixed',
-              left: '50%',
-              transform: 'translate(-50%, 0%)',
-              userSelect: 'none',
-              textAlign: 'center',
-              animation: 'bounceIn 1s cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards',
-              fontFamily: 'Pixelify Sans, sans-serif',
-            }}>
-
-            <div style={{ textAlign: 'center', pointerEvents: 'none', userSelect: 'none' }}>
-              <h1 
-                style={{ 
-                  color: '#22d3ee',
-                  fontSize: '4.5rem',
-                  textShadow: '0 4px 20px rgba(34, 211, 238, 0.4)',
-                  background: 'linear-gradient(45deg, #22d3ee, #a78bfa)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                  margin: '0 0',
-                  animation: 'slideUp 0.8s ease-out forwards',
-                  opacity: '0'
-                }}
-              >
-                Congratulation.
-              </h1>
-              <h2 
-                style={{ 
-                  color: '#15fa4a',
-                  borderTop: '0',
-                  fontSize: '2.8rem',
-                  textShadow: '0 0px 20px rgba(201, 254, 255, 0.8)',
-                  background: 'linear-gradient(45deg, #15fa4a 0%, #59ffc8 80%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                  margin: '-5px 0',
-                  animation: 'slideUp 0.8s 0.3s ease-out forwards',
-                  opacity: 0,
-                }}
-              >
-                You won! ⭐
-              </h2>
-            </div>
-
-            <h2
-              role="button"
-              tabIndex={0}
-              style={{
-                position: 'fixed',
-                left: '50%',
-                transform: 'translate(-50%, 0%)',
-                top: '85vh',
-                width: '100%',
-                margin: '20px 0',
-                fontSize: '2rem',
-                fontWeight: '700',
-                padding: '15px',
-                color: '#15fa4a',
-                background: 'transparent',
-                borderRadius: '16px',
-                cursor: 'pointer',
-                textShadow: '0 0 20px rgba(25, 255, 48, 0.4)',
-                transition: 'all 0.3s ease',
-                userSelect: 'none',
-                animation: 'slideDown 0.8s 0.3s ease-out forwards',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'linear-gradient(135deg, #15fa4a, #7bf197)';
-                e.currentTarget.style.color = '#0a0a0a';
-                e.currentTarget.style.boxShadow = '0 0 40px rgba(25, 255, 48, 0.6)';
-                e.currentTarget.style.transform = 'scale(1.05)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'transparent';
-                e.currentTarget.style.color = '#15fa4a';
-                e.currentTarget.style.boxShadow = 'none';
-                e.currentTarget.style.transform = 'scale(1)';
-              }}
-              onClick={() => {
-                switchToNextLevel();
-                setVictory(false);
-              }}
-            >
-              Press any button to continue
-            </h2>
-          </div>
-        </Html>
+        <VictoryOverlay
+          isMobile={isMobile}
+          onNext={() => {
+            switchToNextLevel();
+            setVictory(false);
+          }}
+        />
       )}
     </GameProvider>
   );
